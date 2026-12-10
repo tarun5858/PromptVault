@@ -1,7 +1,7 @@
-import { Prompt } from '../models/Prompt.js';
-import { extractVariables } from '../utils/parseVariables.js';
-import { generateAIResponse } from '../services/aiServices.js';
-import {logExecution} from '../controller/analytics.controller.js'
+import { Prompt } from "../models/Prompt.js";
+import { extractVariables } from "../utils/parseVariables.js";
+import { generateAIResponse } from "../services/aiServices.js";
+import { logExecution } from "../controller/analytics.controller.js";
 
 // Create a new prompt
 export const createPrompt = async (req, res) => {
@@ -9,18 +9,19 @@ export const createPrompt = async (req, res) => {
     const { title, description, content, category, tags, isPublic } = req.body;
 
     if (!title || !content || !category) {
-      return res.status(400).json({ 
-        message: 'Title, content, and category are required' 
+      return res.status(400).json({
+        message: "Title, content, and category are required",
       });
     }
 
     // Safe variable extraction (prevents "Cannot read properties of undefined (reading '1')")
     const extractedVariables = [];
-    if (content && typeof content === 'string') {
+    if (content && typeof content === "string") {
       const regex = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
       let match;
       while ((match = regex.exec(content)) !== null) {
-        if (match && match[1]) { // Safe check before reading index 1
+        if (match && match[1]) {
+          // Safe check before reading index 1
           extractedVariables.push(match[1]);
         }
       }
@@ -44,14 +45,14 @@ export const createPrompt = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Prompt created successfully',
+      message: "Prompt created successfully",
       prompt,
     });
   } catch (error) {
-    console.error('--- CREATE PROMPT ERROR ---');
+    console.error("--- CREATE PROMPT ERROR ---");
     console.error(error);
-    console.error('---------------------------');
-    res.status(500).json({ message: error.message || 'Server Error' });
+    console.error("---------------------------");
+    res.status(500).json({ message: error.message || "Server Error" });
   }
 };
 
@@ -70,15 +71,15 @@ export const getPrompts = async (req, res) => {
       query.tags = tag;
     }
 
-    if (isFavorite === 'true') {
+    if (isFavorite === "true") {
       query.isFavorite = true;
     }
 
     if (search) {
       query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { content: { $regex: search, $options: 'i' } },
+        { title: { $regex: search, $options: "i" } },
+        { description: { $regex: search, $options: "i" } },
+        { content: { $regex: search, $options: "i" } },
       ];
     }
 
@@ -96,10 +97,13 @@ export const getPrompts = async (req, res) => {
 // Get single prompt by ID
 export const getPromptById = async (req, res) => {
   try {
-    const prompt = await Prompt.findOne({ _id: req.params.id, user: req.user._id });
+    const prompt = await Prompt.findOne({
+      _id: req.params.id,
+      user: req.user._id,
+    });
 
     if (!prompt) {
-      return res.status(404).json({ message: 'Prompt not found' });
+      return res.status(404).json({ message: "Prompt not found" });
     }
 
     return res.json({ prompt });
@@ -113,10 +117,13 @@ export const updatePrompt = async (req, res) => {
   try {
     const { title, description, content, category, tags } = req.body;
 
-    const prompt = await Prompt.findOne({ _id: req.params.id, user: req.user._id });
+    const prompt = await Prompt.findOne({
+      _id: req.params.id,
+      user: req.user._id,
+    });
 
     if (!prompt) {
-      return res.status(404).json({ message: 'Prompt not found' });
+      return res.status(404).json({ message: "Prompt not found" });
     }
 
     if (title !== undefined) prompt.title = title;
@@ -133,7 +140,7 @@ export const updatePrompt = async (req, res) => {
     await prompt.save();
 
     return res.json({
-      message: 'Prompt updated successfully',
+      message: "Prompt updated successfully",
       prompt,
     });
   } catch (error) {
@@ -183,7 +190,7 @@ export const deletePrompt = async (req, res) => {
 //         message: "Prompt not found or unauthorized",
 //       });
 //     }
-    
+
 //     prompt.isFavorite = !prompt.isFavorite;
 //     await prompt.save();
 
@@ -263,7 +270,7 @@ export const executePromptWithAI = async (req, res) => {
     const finalAiText = aiResponse;
 
     const estimatedTokens = Math.ceil(
-      (finalPromptText.length + (finalAiText?.length || 0)) / 4
+      (finalPromptText.length + (finalAiText?.length || 0)) / 4,
     );
 
     // ✅ Execution log save karein
@@ -272,17 +279,22 @@ export const executePromptWithAI = async (req, res) => {
         req.user._id,
         promptId,
         promptTitle || "Untitled Prompt",
-        estimatedTokens
+        estimatedTokens,
       );
-      console.log("✅ Analytics log saved:", promptTitle, "| Tokens:", estimatedTokens);
-    }else {
+      console.log(
+        "✅ Analytics log saved:",
+        promptTitle,
+        "| Tokens:",
+        estimatedTokens,
+      );
+    } else {
       console.warn("⚠️ Skipped analytics log:", {
         promptId,
         userId: req.user?._id,
       });
     }
 
-  // 4. Response SIRF EK BAAR last me send karein
+    // 4. Response SIRF EK BAAR last me send karein
     return res.status(200).json({
       success: true,
       data: finalAiText,
@@ -295,9 +307,16 @@ export const executePromptWithAI = async (req, res) => {
       return;
     }
 
-    res.status(500).json({
+    const isOverloaded =
+      error?.status === 503 ||
+      error?.message?.includes("503") ||
+      error?.message?.includes("UNAVAILABLE");
+
+    return res.status(isOverloaded ? 503 : 500).json({
       success: false,
-      message: error.message || "Failed to execute prompt with Gemini AI",
+      message: isOverloaded
+        ? "Gemini AI is temporarily busy due to high demand. Please try again in a few seconds."
+        : error.message || "Failed to execute prompt with Gemini AI",
     });
   }
 };
@@ -305,8 +324,14 @@ export const executePromptWithAI = async (req, res) => {
 // Toggle Public/Private Visibility
 export const togglePublicStatus = async (req, res) => {
   try {
-    const prompt = await Prompt.findOne({ _id: req.params.id, userId: req.user._id });
-    if (!prompt) return res.status(404).json({ success: false, message: "Prompt not found" });
+    const prompt = await Prompt.findOne({
+      _id: req.params.id,
+      userId: req.user._id,
+    });
+    if (!prompt)
+      return res
+        .status(404)
+        .json({ success: false, message: "Prompt not found" });
 
     prompt.isPublic = !prompt.isPublic;
     await prompt.save();
@@ -329,9 +354,9 @@ export const getPublicPrompts = async (req, res) => {
 
     if (search) {
       query.$or = [
-        { title: { $regex: search,$options: "i" } },
-        { description: { $regex: search,$options: "i" } },
-        { content: { $regex: search,$options: "i" } },
+        { title: { $regex: search, $options: "i" } },
+        { description: { $regex: search, $options: "i" } },
+        { content: { $regex: search, $options: "i" } },
       ];
     }
 
@@ -342,7 +367,7 @@ export const getPublicPrompts = async (req, res) => {
     const prompts = await Prompt.find(query)
       .populate("userId", "name email")
       .sort(sortOptions)
-      .lean()
+      .lean();
 
     res.status(200).json({ success: true, data: prompts });
   } catch (err) {
@@ -355,7 +380,9 @@ export const forkPrompt = async (req, res) => {
   try {
     const originalPrompt = await Prompt.findById(req.params.id);
     if (!originalPrompt || !originalPrompt.isPublic) {
-      return res.status(404).json({ success: false, message: "Public prompt not found" });
+      return res
+        .status(404)
+        .json({ success: false, message: "Public prompt not found" });
     }
 
     // Create a copy for current user
@@ -383,7 +410,10 @@ export const forkPrompt = async (req, res) => {
 export const toggleUpvote = async (req, res) => {
   try {
     const prompt = await Prompt.findById(req.params.id);
-    if (!prompt) return res.status(404).json({ success: false, message: "Prompt not found" });
+    if (!prompt)
+      return res
+        .status(404)
+        .json({ success: false, message: "Prompt not found" });
 
     const userId = req.user._id;
     const upvoteIndex = prompt.upvotes.indexOf(userId);
